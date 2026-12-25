@@ -1,0 +1,40 @@
+name: Automated Cash App Ops Cron
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'   # Every 6 hours (UTC)
+  workflow_dispatch:         # Manual run button
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-deliver:
+    if: vars.BUSINESS_ACTIVE == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout private vault
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify Cash App receipts & deliver kits
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASS: ${{ secrets.GMAIL_APP_PASS }}
+          PRIVATE_RELEASE_URL: ${{ secrets.PRIVATE_RELEASE_URL }}
+          BUSINESS_ACTIVE: ${{ vars.BUSINESS_ACTIVE }}
+        run: python3 scripts/verify_cashapp_and_deliver.py
+
+      - name: Update revenue ledger & WA threshold summary
+        run: python3 scripts/update_ledger.py
+
+      - name: Commit updated ledger (if changed)
+        run: |
+          git config user.name "ops-kits-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/ledger.csv LEDGER_SUMMARY.md
+          git diff --staged --quiet || (git commit -m "chore: update Cash App order ledger [skip ci]" && git push)
